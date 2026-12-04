@@ -6,14 +6,12 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { maxAudioSeconds } from '../lib/jobs.mjs';
+import { chunkDuration, maxAudioSeconds } from '../lib/jobs.mjs';
 import { maxAudioBytes } from '../lib/transcripts.mjs';
 import { alignSpeakers } from './alignment.mjs';
 
 const exec = promisify(execFile);
-const chunkDuration = 10 * 60;
 const allowedContainers = 'mp3,wav,flac,ogg,aac,mov,mp4,m4a,3gp,3g2,mj2,matroska,webm';
-const provider = 'https://api.nexos.ai/v1/audio/transcriptions';
 const script = fileURLToPath(new URL('./diarize.py', import.meta.url));
 
 class RecordingError extends Error {
@@ -55,34 +53,12 @@ export function parseProviderSegments(payload, offset, duration) {
   });
 }
 
-async function transcribe(path, language, offset, duration, signal) {
-  const body = new FormData();
-  body.append('file', new Blob([await readFile(path)], { type: 'audio/mpeg' }), 'recording.mp3');
-  body.append('model', process.env.NEXOS_MODEL);
-  body.append('response_format', 'verbose_json');
-  if (language !== 'auto') body.append('language', language);
-
-  let payload;
-  try {
-    const response = await fetch(provider, {
-      method: 'POST', headers: { Authorization: 'Bearer ' + process.env.NEXOS_API_KEY },
-      body, signal: AbortSignal.any([signal, AbortSignal.timeout(10 * 60_000)]), redirect: 'error',
-    });
-    if (!response.ok) throw new RecordingError('provider_unavailable');
-    payload = await response.json();
-  } catch {
-    throw new RecordingError('provider_unavailable');
-  }
-  const billed = payload.usage?.seconds;
-  return { segments: parseProviderSegments(payload, offset, duration), billed: Number.isSafeInteger(billed) && billed >= 0 ? billed : Math.ceil(duration) };
-}
-
-export async function processRecording(job, dir, signal) {
+export async function processRecording(job, dir, signal, requestTranscription) {
   const input = join(dir, 'upload');
   const audio = join(dir, 'audio.wav');
   const diarization = join(dir, 'speakers.json');
   const chunk = join(dir, 'chunk.mp3');
-  const { NEXOS_API_KEY, VERBALE_WORKER_SECRET, ...childEnv } = process.env;
+  const { OPENROUTER_API_KEY, VERBALE_WORKER_SECRET, ...childEnv } = process.env;
   const options = { signal, windowsHide: true, env: childEnv };
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';
   const ffprobe = process.env.FFPROBE_PATH || 'ffprobe';
@@ -120,9 +96,15 @@ export async function processRecording(job, dir, signal) {
       const length = Math.min(duration - offset, chunkDuration);
       await exec(ffmpeg, ['-v', 'error', '-nostdin', '-y', '-ss', String(offset), '-i', audio,
         '-t', String(length), '-c:a', 'libmp3lame', '-b:a', '48k', chunk], options);
-      const result = await transcribe(chunk, job.language, offset, length, signal);
-      transcript.push(...result.segments);
-      billedSeconds += result.billed;
+      let result;
+      try {
+        result = await requestTranscription(job, offset / chunkDuration, await readFile(chunk), signal);
+      } catch {
+        throw new RecordingError('provider_unavailable');
+      }
+      transcript.push(...parseProviderSegments(result, offset, length));
+      const seconds = result.usage?.seconds;
+      billedSeconds += Number.isFinite(seconds) && seconds >= 0 ? Math.ceil(seconds) : Math.ceil(length);
     }
     return { duration, billedSeconds, segments: alignSpeakers(transcript, turns) };
   } catch (error) {

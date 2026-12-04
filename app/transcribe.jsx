@@ -12,7 +12,7 @@ const jobKey = 'verbale-current-job';
 const failures = {
   too_long: 'L’audio supera la durata massima di 120 minuti.',
   invalid_audio: 'Non è stato possibile leggere il file audio.',
-  provider_unavailable: 'nexos.ai non ha completato la trascrizione. Riprova più tardi.',
+  provider_unavailable: 'OpenRouter non ha completato la trascrizione. Riprova più tardi.',
   processing_failed: 'Non è stato possibile elaborare l’audio.',
 };
 

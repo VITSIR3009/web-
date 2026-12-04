@@ -110,3 +110,34 @@ test('a failed audio cleanup remains retryable before publishing the failed job'
   assert.equal((await jobs.get('owner', id)).status, 'failed');
   assert.equal((await storage.read('audio/' + id)).data, null);
 });
+
+test('reserves each paid OpenRouter chunk once for a worker with an active lease', async () => {
+  let now = Date.parse('2026-12-04T00:00:00Z');
+  const jobs = createJobs(memoryStorage(), { now: () => now });
+  const { id } = await jobs.prepare('owner', input);
+  await jobs.submit('owner', id);
+  const work = await jobs.claim();
+  assert.equal(await jobs.reserveTranscription(id, 'wrong-lease', 0), null);
+  assert.equal(await jobs.reserveTranscription(id, work.lease, 12), null);
+  const claims = await Promise.all([0, 0].map((index) => jobs.reserveTranscription(id, work.lease, index)));
+  assert.deepEqual(claims.filter(Boolean), ['es']);
+  assert.equal(await jobs.reserveTranscription(id, work.lease, 11), 'es');
+  now += 5 * 60_000;
+  assert.equal(await jobs.reserveTranscription(id, work.lease, 1), null);
+});
+
+test('rechecks the job after reserving a chunk so a concurrently finished job cannot reach OpenRouter', async () => {
+  const storage = memoryStorage();
+  const write = storage.write;
+  const jobs = createJobs(storage);
+  const { id } = await jobs.prepare('owner', input);
+  await jobs.submit('owner', id);
+  const work = await jobs.claim();
+  storage.write = async (key, data, options) => {
+    const written = await write(key, data, options);
+    if (key.startsWith('quotas/chunks/')) assert.equal(await jobs.finish(id, work.lease, result), true);
+    return written;
+  };
+  assert.equal(await jobs.reserveTranscription(id, work.lease, 0), null);
+  assert.equal((await jobs.get('owner', id)).status, 'complete');
+});

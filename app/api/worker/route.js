@@ -1,4 +1,6 @@
 import { acceptsBearer, handleError, json, readJson } from '../../../lib/http.mjs';
+import { getOpenRouterSettings } from '../../../lib/openrouter.mjs';
+import { workerProtocolVersion } from '../../../lib/jobs.mjs';
 import { getJobs } from '../../../lib/storage.mjs';
 
 export async function POST(request) {
@@ -8,8 +10,11 @@ export async function POST(request) {
   try {
     const input = await readJson(request, 2 * 1024 * 1024);
     if (input?.action === 'claim') {
+      if (input.protocolVersion !== workerProtocolVersion) {
+        return json({ message: 'Aggiorna il worker Windows e riavvialo.' }, 409);
+      }
       await jobs.cleanup();
-      return json({ job: await jobs.claim() });
+      return json({ job: getOpenRouterSettings() ? await jobs.claim() : null });
     }
     if (input?.action === 'heartbeat') {
       const active = await jobs.heartbeat(input.id, input.lease);

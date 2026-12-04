@@ -1,5 +1,6 @@
 import { getAuthSettings, readSession } from '../../../lib/auth.mjs';
 import { handleError, json, readJson } from '../../../lib/http.mjs';
+import { getOpenRouterSettings } from '../../../lib/openrouter.mjs';
 import { getJobs } from '../../../lib/storage.mjs';
 
 export async function GET(request) {
@@ -24,7 +25,10 @@ export async function POST(request) {
   if (!jobs) return json({ message: 'Trascrizione in attesa di configurazione.' }, 503);
   try {
     const input = await readJson(request);
-    if (input?.action === 'prepare') return json(await jobs.prepare(user.id, input), 201);
+    if (input?.action === 'prepare') {
+      if (!getOpenRouterSettings()) return json({ message: 'Trascrizione in attesa di configurazione.' }, 503);
+      return json(await jobs.prepare(user.id, input), 201);
+    }
     if (input?.action === 'submit') {
       await jobs.submit(user.id, input.id);
       return json({ accepted: true }, 202);

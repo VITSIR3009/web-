@@ -2,11 +2,12 @@ import { mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { workerProtocolVersion } from '../lib/jobs.mjs';
 import { processRecording } from './recording.mjs';
 
-const { VERBALE_URL, VERBALE_WORKER_SECRET, NEXOS_API_KEY, NEXOS_MODEL, HUGGINGFACE_TOKEN } = process.env;
+const { VERBALE_URL, VERBALE_WORKER_SECRET, HUGGINGFACE_TOKEN } = process.env;
 if (!VERBALE_URL || !VERBALE_WORKER_SECRET || VERBALE_WORKER_SECRET.length < 32 ||
-    !NEXOS_API_KEY || !NEXOS_MODEL || !HUGGINGFACE_TOKEN) {
+    !HUGGINGFACE_TOKEN) {
   throw new Error('Missing worker configuration. See worker/.env.example.');
 }
 const site = new URL(VERBALE_URL);
@@ -14,6 +15,7 @@ if (site.protocol !== 'https:' || site.origin + '/' !== site.href) {
   throw new Error('VERBALE_URL must be the HTTPS origin of the Vercel application.');
 }
 const endpoint = new URL('/api/worker', site);
+const transcriptionEndpoint = new URL('/api/worker/transcribe', site);
 const root = join(tmpdir(), 'verbale-worker');
 await mkdir(root, { recursive: true });
 async function purgeWorkingFiles() {
@@ -40,8 +42,28 @@ async function request(payload) {
     body: JSON.stringify(payload), signal: AbortSignal.timeout(60_000),
   });
   if (response.status === 401) throw new Error('Worker authorization failed.');
+  if (response.status === 409 && payload.action === 'claim') throw new Error('Update the Windows worker before polling for jobs.');
   if (response.status === 409 && ['finish', 'heartbeat'].includes(payload.action)) return {};
   if (!response.ok) throw new Error('Vercel worker endpoint returned ' + response.status);
+  return response.json();
+}
+
+async function requestTranscription(job, index, audio, signal) {
+  const response = await fetch(transcriptionEndpoint, {
+    method: 'POST', redirect: 'error',
+    headers: {
+      Authorization: 'Bearer ' + VERBALE_WORKER_SECRET,
+      'Content-Type': 'audio/mpeg',
+      'X-Verbale-Job': job.id,
+      'X-Verbale-Lease': job.lease,
+      'X-Verbale-Chunk': String(index),
+    },
+    body: audio, signal: AbortSignal.any([signal, AbortSignal.timeout(160_000)]),
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error('Vercel transcription endpoint returned ' + response.status);
+  }
   return response.json();
 }
 
@@ -52,7 +74,7 @@ while (!shutdown.signal.aborted) {
       await purgeWorkingFiles();
       nextPurge = Date.now() + 15 * 60_000;
     }
-    const { job } = await request({ action: 'claim' });
+    const { job } = await request({ action: 'claim', protocolVersion: workerProtocolVersion });
     if (job?.id) {
       const url = new URL(job.url);
       if (url.protocol !== 'https:' || !url.hostname.endsWith('.amazonaws.com')) throw new Error('Unexpected storage host.');
@@ -70,7 +92,7 @@ while (!shutdown.signal.aborted) {
       const signal = AbortSignal.any([shutdown.signal, lease.signal, AbortSignal.timeout(5 * 60 * 60_000)]);
       let result;
       try {
-        result = await processRecording(job, dir, signal);
+        result = await processRecording(job, dir, signal, requestTranscription);
       } finally {
         clearInterval(heartbeatTimer);
         await heartbeat;
