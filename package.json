@@ -1,0 +1,23 @@
+{
+  "name": "verbale",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "dependencies": {
+    "docx": "9.16.2",
+    "jose": "6.2.19",
+    "lucide-react": "1.87.0",
+    "next": "16.5.0",
+    "openid-client": "6.9.1",
+    "react": "19.2.7",
+    "react-dom": "19.2.7"
+  }
+}
