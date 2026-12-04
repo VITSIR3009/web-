@@ -149,3 +149,23 @@ tbody td { color: var(--muted); white-space: nowrap; }
 @media (max-width: 365px) {
   .history-table th:nth-child(3), .history-table td:nth-child(3) { display: none; }
 }
+
+.transcribe-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px clamp(16px, 4vw, 45px); background: var(--white); border-bottom: 1px solid var(--line); }
+.transcribe-top form { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.transcribe-main { max-width: 860px; padding: 32px 16px 50px; margin-inline: auto; }
+.transcribe-main .dropzone { margin-top: 0; min-height: 194px; }
+.chosen-file { overflow-wrap: anywhere; max-width: 100%; }
+.transcribe-options { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: 19px; }
+.transcribe-options label { display: grid; gap: 6px; font-size: .83rem; color: var(--muted); font-weight: 650; }
+.transcribe-options select { min-height: 41px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--white); color: var(--ink); }
+.transcribe-options button:disabled, .dropzone button:disabled { cursor: default; }
+.result-panel { margin-top: 18px; padding: 21px; }
+.result-body { padding-block: 18px; overflow-wrap: anywhere; }
+.result-actions { border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding-top: 14px; }
+.result-actions p { flex: 1 1 100%; color: var(--muted); font-size: .84rem; margin-bottom: 4px; }
+
+@media (max-width: 700px) {
+  .transcribe-top { padding: 10px 12px; }
+  .transcribe-main { padding-top: 23px; }
+  .transcribe-options select { min-height: 44px; }
+}

@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowDownToLine, ArrowRight, AudioLines, CircleCheck, Clock3, FileAudio, FileText,
+  ArrowRight, AudioLines, CircleCheck, Clock3, FileAudio, FileText,
   Headphones, History, Info, LogOut, Search, ShieldCheck, UploadCloud, X,
 } from 'lucide-react';
-import { audioExtensions, formatTranscript, getVisibleTranscripts, groupSpeakers, validateAudioFile } from '../lib/transcripts.mjs';
+import { audioExtensions, getVisibleTranscripts, validateAudioFile } from '../lib/transcripts.mjs';
 import { Mark } from './mark';
+import { ExportButtons, TranscriptTurns } from './transcript-view';
 
 const dateFormatter = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/Rome' });
 const extensionList = audioExtensions.map((extension) => '.' + extension).join(',');
@@ -18,17 +19,6 @@ function formatDuration(minutes) {
   const hours = Math.floor(minutes / 60);
   const remaining = minutes % 60;
   return hours ? `${hours} h ${remaining} min` : `${remaining} min`;
-}
-
-function saveDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 function Upload({ demo }) {
@@ -118,27 +108,12 @@ function Summary({ records, demo }) {
 
 function TranscriptDialog({ record, onClose }) {
   const dialog = useRef(null);
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState(false);
 
   useEffect(() => {
     const element = dialog.current;
     element.showModal();
     return () => element.close();
   }, []);
-
-  async function downloadWord() {
-    setDownloading(true);
-    setDownloadError(false);
-    try {
-      const { createWordDocument } = await import('../lib/documents.mjs');
-      saveDownload(await createWordDocument(record.title, record.segments), record.title + '.docx');
-    } catch {
-      setDownloadError(true);
-    } finally {
-      setDownloading(false);
-    }
-  }
 
   return (
     <dialog ref={dialog} onCancel={onClose} className="transcript-dialog" aria-labelledby="transcript-title">
@@ -147,16 +122,10 @@ function TranscriptDialog({ record, onClose }) {
         <button type="button" className="icon-button" onClick={onClose} aria-label="Chiudi trascrizione"><X size={21} /></button>
       </div>
       <div className="dialog-body">
-        {groupSpeakers(record.segments).map(({ speaker, text }, index) => (
-          <div className="speaker-turn" key={index}><h3>Persona {speaker}</h3><p>{text}</p></div>
-        ))}
+        <TranscriptTurns segments={record.segments} />
       </div>
       <div className="dialog-footer">
-        {downloadError && <p className="form-message is-error" role="alert">Impossibile creare il documento Word. Riprova.</p>}
-        <button className="button neutral" onClick={() => saveDownload(
-          new Blob([formatTranscript(record.segments)], { type: 'text/plain;charset=utf-8' }), record.title + '.txt',
-        )}><ArrowDownToLine size={17} /> TXT</button>
-        <button className="button primary" disabled={downloading} onClick={downloadWord}><ArrowDownToLine size={17} /> Word</button>
+        <ExportButtons title={record.title} segments={record.segments} />
       </div>
     </dialog>
   );

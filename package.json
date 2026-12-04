@@ -12,6 +12,8 @@
     "node": ">=22 <25"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
+    "@aws-sdk/s3-request-presigner": "3.1184.0",
     "docx": "9.16.2",
     "jose": "6.2.19",
     "lucide-react": "1.87.0",

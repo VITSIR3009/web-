@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { ArrowRight, LockKeyhole } from 'lucide-react';
 import { getAuthSettings, readSession } from '../lib/auth.mjs';
 import { Mark } from './mark';
-import Workspace from './workspace';
+import Transcribe from './transcribe';
+import { getJobs } from '../lib/storage.mjs';
 
 const messages = {
   cancelled: 'Accesso Google annullato.',
@@ -14,7 +15,7 @@ const messages = {
 export default async function Home({ searchParams }) {
   const settings = getAuthSettings();
   const user = await readSession(await cookies(), settings);
-  if (user) return <Workspace records={[]} initialNow={Date.now()} user={user} />;
+  if (user) return <Transcribe email={user.email} available={!!getJobs() && (process.env.VERBALE_WORKER_SECRET?.length ?? 0) >= 32} />;
 
   const { access } = await searchParams;
   return (
@@ -28,7 +29,7 @@ export default async function Home({ searchParams }) {
           <a className="button primary login-link" href="/auth/google">Accedi con Google <ArrowRight size={17} /></a>
         ) : <p className="login-notice">L’accesso Google è in attesa di configurazione.</p>}
         {Object.hasOwn(messages, access) && <p role="alert" className="form-message is-error">{messages[access]}</p>}
-        <Link href="/demo" className="text-link">Esplora la demo <ArrowRight size={16} /></Link>
+        {process.env.VERBALE_ENABLE_DEMO === '1' && <Link href="/demo" className="text-link">Esplora la demo <ArrowRight size={16} /></Link>}
       </div>
     </main>
   );

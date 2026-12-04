@@ -1,0 +1,7 @@
+{
+  "Rules": [
+    { "ID": "TemporaryAudio", "Status": "Enabled", "Filter": { "Prefix": "audio/" }, "Expiration": { "Days": 1 } },
+    { "ID": "TemporaryJobs", "Status": "Enabled", "Filter": { "Prefix": "jobs/" }, "Expiration": { "Days": 1 } },
+    { "ID": "TemporaryQuotas", "Status": "Enabled", "Filter": { "Prefix": "quotas/" }, "Expiration": { "Days": 2 } }
+  ]
+}
